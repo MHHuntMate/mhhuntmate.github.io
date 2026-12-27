@@ -11,10 +11,18 @@
     for (let i=0;i<a.length;i++) if(a[i]!==b[i]) return a[i]-b[i];
     return 0;
   }
-  function use(tag,file) {
+  const cacheKey='huntmate.4g.latestRelease';
+  let floor=parse(label.textContent);
+  function use(tag,file,source) {
+    if(typeof tag!=='string' || typeof file!=='string') return;
     const v=parse(tag), name=/^HuntMate4G-(v[0-9.r]+)\.apk$/.exec(file);
     const apk=name && parse(name[1]);
-    if(!v || !apk || compare(v,apk) || compare(v,parse(label.textContent))<0) return;
+    if(!v || !apk || compare(v,apk) || compare(v,floor)<0) return;
+    if(source==='bundled') floor=v;
+    if(source!=='live' && compare(v,parse(label.textContent))<=0) return;
+    if(source==='live') {
+      try { localStorage.setItem(cacheKey,JSON.stringify({tag,apk:file})); } catch {}
+    }
     link.href=prefix+tag+'/'+file;
     label.textContent=tag;
   }
@@ -28,11 +36,15 @@
     } finally {clearTimeout(timer)}
   }
   if(location.protocol==='file:') return;
-  load('./version.json').then(r=>use(r.tag,r.apk)).catch(()=>{});
+  try {
+    const cached=JSON.parse(localStorage.getItem(cacheKey));
+    if(cached) use(cached.tag,cached.apk,'cache');
+  } catch {}
+  load('./version.json').then(r=>use(r.tag,r.apk,'bundled')).catch(()=>{});
   load('https://api.github.com/repos/'+repo+'/releases/latest').then(r=>{
-    if(r.draft || r.prerelease) return;
+    if(r.draft!==false || r.prerelease!==false) return;
     for(const a of r.assets || []) {
-      if(a.browser_download_url===prefix+r.tag_name+'/'+a.name) use(r.tag_name,a.name);
+      if(a.browser_download_url===prefix+r.tag_name+'/'+a.name) use(r.tag_name,a.name,'live');
     }
   }).catch(()=>{});
 })();
